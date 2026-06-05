@@ -1,0 +1,18 @@
+﻿diff --git a/src/cache.ts b/src/cache.ts
+--- a/src/cache.ts
++++ b/src/cache.ts
+@@ -23,6 +23,16 @@
+       return this.store.get(key);
+     }
+ 
++    async getOrCompute(key: string, compute: () => Promise<T>): Promise<T> {
++      const cached = await this.get(key);
++      if (cached !== undefined) return cached;
++      const value = await compute();
++      await this.set(key, value);
++      return value;
++    }
++
+     async delete(key: string): Promise<boolean> {
+       return this.store.delete(key);
+     }

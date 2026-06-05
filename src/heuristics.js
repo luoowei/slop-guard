@@ -176,7 +176,10 @@ function codeEntropy(text) {
  * @param {string} pr.diffText - unified diff text
  * @returns {import("./detector.js").Finding[]}
  */
+const MAX_INPUT = 5_000_000; // 5MB safety limit
+
 export function analyze({ description = "", diffText = "" }) {
+  if (diffText.length > MAX_INPUT || description.length > MAX_INPUT) return [];
   const combined = `${description}\n${diffText}`;
   const results = [];
 

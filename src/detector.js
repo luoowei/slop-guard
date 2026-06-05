@@ -76,6 +76,8 @@ function passiveVoiceRatio(text) {
   let passive = 0;
   for (const s of sentences) {
     for (const pattern of PASSIVE_PATTERNS) {
+      // Reset lastIndex since global regex .test() is stateful
+      pattern.lastIndex = 0;
       if (pattern.test(s)) {
         passive++;
         break;
@@ -506,6 +508,9 @@ function ruleSG010(diffText) {
 // Main detector
 // ---------------------------------------------------------------------------
 
+// Guard against enormous inputs (max ~10MB of diff text)
+const MAX_INPUT_LENGTH = 10_000_000;
+
 /**
  * Run all L1 deterministic rules against PR content.
  *
@@ -516,7 +521,22 @@ function ruleSG010(diffText) {
  * @returns {Finding[]}
  */
 export function detect(pr) {
-  const { description = "", diffText = "", changedFiles = 1 } = pr;
+  const { description = "", diffText = "" } = pr;
+  const changedFiles = pr.changedFiles ?? 1;
+
+  // Safety: reject extremely large inputs to prevent OOM/ReDoS
+  if (diffText.length > MAX_INPUT_LENGTH || description.length > MAX_INPUT_LENGTH) {
+    return [{
+      ruleId: "SG000",
+      severity: "low",
+      file: "global",
+      line: 0,
+      evidence: `Input too large (${diffText.length} chars, max ${MAX_INPUT_LENGTH})`,
+      message: "Input exceeds maximum size limit. Scan skipped to avoid resource exhaustion.",
+      weight: 0,
+    }];
+  }
+
   const allFindings = [];
 
   allFindings.push(...ruleSG001(description, diffText));

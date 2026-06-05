@@ -112,7 +112,10 @@ async function main() {
 
   // If no input, read from stdin (for GitHub Actions piped input)
   if (!opts.diffFile && !opts.prUrl) {
-    console.error("Reading diff from stdin...");
+    if (process.stdin.isTTY) {
+      console.error("No diff input. Pipe a diff or use --diff <file>.");
+      process.exit(2);
+    }
     const chunks = [];
     for await (const chunk of process.stdin) {
       chunks.push(chunk);
@@ -120,6 +123,12 @@ async function main() {
     opts.diffText = Buffer.concat(chunks).toString("utf-8");
   } else if (opts.diffFile) {
     const { readFileSync } = await import("node:fs");
+    const { resolve, normalize } = await import("node:path");
+    const resolved = resolve(normalize(opts.diffFile));
+    if (!resolved.startsWith(resolve("."))) {
+      console.error("Error: --diff path traversal not allowed: " + opts.diffFile);
+      process.exit(2);
+    }
     opts.diffText = readFileSync(opts.diffFile, "utf-8");
   } else if (opts.prUrl) {
     console.error("PR URL analysis requires gh CLI. Using offline mode.");

@@ -1,0 +1,28 @@
+﻿diff --git a/test/api.test.ts b/test/api.test.ts
+--- a/test/api.test.ts
++++ b/test/api.test.ts
+@@ -0,0 +1,25 @@
++import { describe, it } from "node:test";
++import assert from "node:assert/strict";
++import { createUser, getUser, deleteUser } from "../src/api";
++
++describe("User API", () => {
++  it("creates and retrieves a user", async () => {
++    const user = await createUser({ name: "Alice", email: "alice@test.com" });
++    assert.ok(user.id);
++    assert.equal(user.name, "Alice");
++
++    const fetched = await getUser(user.id);
++    assert.deepEqual(fetched, user);
++
++    await deleteUser(user.id);
++    await assert.rejects(() => getUser(user.id));
++  });
++
++  it("rejects duplicate emails", async () => {
++    await createUser({ name: "Bob", email: "bob@test.com" });
++    await assert.rejects(
++      () => createUser({ name: "Bob2", email: "bob@test.com" })
++    );
++  });
++});
