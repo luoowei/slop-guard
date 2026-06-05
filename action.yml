@@ -1,0 +1,32 @@
+﻿name: "Slop Guard - AI Slop Detection"
+description: "Detect AI-generated, low-quality pull requests before they waste reviewer time"
+author: "luowe"
+
+inputs:
+  fail-on:
+    description: "Failure threshold: off, low, medium, high, critical"
+    required: false
+    default: "high"
+  config-path:
+    description: "Path to .slop-guard.yml config file"
+    required: false
+    default: ".slop-guard.yml"
+  llm-api-key:
+    description: "API key for optional LLM review layer"
+    required: false
+
+outputs:
+  score:
+    description: "Composite slop score (0-100)"
+  label:
+    description: "Classification: human-likely, suspicious, or slop"
+  findings:
+    description: "Number of findings detected"
+
+runs:
+  using: "node20"
+  main: "bin/slop-guard.js"
+
+branding:
+  icon: "shield"
+  color: "red"

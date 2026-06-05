@@ -1,0 +1,15 @@
+﻿diff --git a/src/auth.js b/src/auth.js
+--- a/src/auth.js
++++ b/src/auth.js
+@@ -12,7 +12,11 @@
+   }
+
+   async validateCredentials(email, password) {
+-    return db.users.findByEmail(email);
++    const user = await db.users.findByEmail(email);
++    if (!user) throw new AuthError("User not found");
++    const valid = await bcrypt.compare(password, user.passwordHash);
++    if (!valid) throw new AuthError("Invalid password");
++    return user;
+   }
+ }

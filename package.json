@@ -1,0 +1,26 @@
+{
+  "name": "slop-guard",
+  "version": "0.1.0",
+  "description": "Detect AI-generated low-quality pull requests before they waste reviewer time",
+  "type": "module",
+  "bin": {
+    "slop-guard": "./bin/slop-guard.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "github-action",
+    "ai",
+    "slop",
+    "code-review",
+    "maintainer-tools",
+    "open-source",
+    "pull-request",
+    "automation"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

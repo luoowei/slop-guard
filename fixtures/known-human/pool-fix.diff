@@ -1,0 +1,14 @@
+﻿diff --git a/src/ConnectionPool.ts b/src/ConnectionPool.ts
+--- a/src/ConnectionPool.ts
++++ b/src/ConnectionPool.ts
+@@ -45,6 +45,10 @@
+       if (this.active >= this.max) {
+         return this.waitForRelease(timeout);
+       }
++      if (this.connections.some(c => c.state === "closing")) {
++        this.connections = this.connections.filter(c => c.state !== "closing");
++        this.active = this.connections.filter(c => c.state === "active").length;
++      }
+       const conn = this.createConnection();
+       conn.on("error", () => { this.active--; this.emit("connection_error", conn); });
+       this.active++;
