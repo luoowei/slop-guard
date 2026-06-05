@@ -593,6 +593,39 @@ function ruleSG010(diffText) {
 }
 
 // ---------------------------------------------------------------------------
+// One-shot claim detection (SG011)
+// ---------------------------------------------------------------------------
+
+const ONE_SHOT_PATTERNS = [
+  /This PR (?:implements|adds|fixes|introduces|provides)\b/i,
+  /This pull request (?:implements|adds|fixes|introduces|provides)\b/i,
+  /I (?:have\s+)?(?:implemented|added|created|built|developed)\b/i,
+];
+
+/**
+ * SG011: One-shot claim detection. AI-generated PRs often start with formulaic
+ * "This PR implements..." language that real PR descriptions rarely use verbatim.
+ */
+function ruleSG011(description) {
+  if (!description) return [];
+  for (const pattern of ONE_SHOT_PATTERNS) {
+    const match = description.match(pattern);
+    if (match) {
+      return [{
+        ruleId: "SG011",
+        severity: "low",
+        file: "PR description",
+        line: 0,
+        evidence: match[0],
+        message: `Formulaic PR opening detected: "${match[0]}". AI-generated PRs often use this exact phrasing.`,
+        weight: 5,
+      }];
+    }
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
 // Main detector
 // ---------------------------------------------------------------------------
 
@@ -637,11 +670,12 @@ export function detect(pr) {
   allFindings.push(...ruleSG008(description, changedFiles));
   allFindings.push(...ruleSG009(diffText));
   allFindings.push(...ruleSG010(diffText));
+  allFindings.push(...ruleSG011(description));
 
   return allFindings;
 }
 
 export const RULES = [
   "SG001", "SG002", "SG003", "SG004", "SG005",
-  "SG006", "SG007", "SG008", "SG009", "SG010"
+  "SG006", "SG007", "SG008", "SG009", "SG010", "SG011"
 ];

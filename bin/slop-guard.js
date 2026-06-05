@@ -46,6 +46,9 @@ function parseArgs(args) {
       case "--pr":
         result.prUrl = args[++i];
         break;
+      case "--sarif":
+        result.sarifOutput = true;
+        break;
       case "--diff":
         result.diffFile = args[++i];
         break;
@@ -170,7 +173,17 @@ async function main() {
   });
 
   // Output
-  if (opts.jsonOutput) {
+  if (opts.sarifOutput) {
+    const { toSarif } = await import("../src/sarif.js");
+    const sarif = toSarif({
+      findings: enabledFindings,
+      score,
+      label,
+      title: opts.description || "unknown",
+      prUrl: opts.prUrl || null,
+    });
+    console.log(JSON.stringify(sarif, null, 2));
+  } else if (opts.jsonOutput) {
     console.log(JSON.stringify({
       score,
       label,

@@ -1,0 +1,94 @@
+﻿{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "slop-guard Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "threshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "warn": { "type": "integer", "minimum": 0, "maximum": 100, "default": 30, "description": "Score threshold for warning action" },
+        "block": { "type": "integer", "minimum": 0, "maximum": 100, "default": 60, "description": "Score threshold for blocking action" }
+      }
+    },
+    "layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "l1_deterministic": { "type": "boolean", "default": true, "description": "Enable L1 deterministic pattern matching" },
+        "l2_statistical": { "type": "boolean", "default": true, "description": "Enable L2 statistical heuristics" },
+        "l3_llm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "provider": { "type": "string", "enum": ["anthropic", "openai", "deepseek"], "default": "anthropic" },
+            "api_key_env": { "type": "string", "default": "SLOP_GUARD_LLM_KEY", "description": "Environment variable name for the API key" }
+          }
+        }
+      }
+    },
+    "ignore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Glob patterns for files to ignore"
+        },
+        "authors": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "GitHub usernames to ignore (e.g. dependabot, renovate)"
+        }
+      }
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "docstrings": {
+          "type": "string",
+          "enum": ["enterprise", "minimal", "none"],
+          "default": "minimal",
+          "description": "Docstring style of the project. 'enterprise' reduces buzzword false positives from JSDoc/enterprise conventions."
+        },
+        "locale": {
+          "type": "string",
+          "enum": ["en", "zh", "auto"],
+          "default": "auto",
+          "description": "Primary language of code comments and documentation"
+        },
+        "project_type": {
+          "type": "string",
+          "enum": ["library", "application", "cli"],
+          "default": "library",
+          "description": "Project type affects certain rule thresholds"
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on_warn": { "type": "string", "enum": ["label", "comment", "none"], "default": "label" },
+        "on_block": { "type": "string", "enum": ["request_changes", "comment", "close", "none"], "default": "request_changes" }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "description": "Per-rule overrides. Key is rule ID (SG001-SG105).",
+      "propertyNames": { "pattern": "^SG[0-9]{2}[A-Za-z0-9]$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean", "description": "Enable or disable this rule" },
+          "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] }
+        }
+      }
+    }
+  }
+}
