@@ -10,7 +10,7 @@
 const DEFAULT_WEIGHTS = {
   // L1: Deterministic pattern matching weights (from detector)
   SG001: 25, SG002: 15, SG003: 10, SG004: 10, SG005: 10,
-  SG006: 20, SG007: 25, SG008: 5,  SG009: 15, SG010: 25,
+  SG006: 20, SG007: 25, SG008: 5,  SG009: 5,  SG010: 25,
   // L2: Statistical heuristics
   SG101: 15, SG102: 10, SG103: 10, SG104: 15, SG105: 10,
 };

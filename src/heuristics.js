@@ -38,31 +38,69 @@ function sentenceLengthUniformity(text) {
   };
 }
 
-// SG102: Word frequency burstiness
+// SG102: Word frequency burstiness (TRUE burstiness)
+// Burstiness = max local density / average density for each word.
+// Human text: words appear in "bursts" (B > 2). AI text: uniform (B ~ 1).
 function wordFrequencyBurstiness(text) {
   if (!text || text.length < 100) return { signal: 0, evidence: "insufficient text" };
 
   const words = text.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-  if (words.length < 20) return { signal: 0, evidence: "insufficient words" };
+  if (words.length < 50) return { signal: 0, evidence: "insufficient words" };
 
+  // Find words that appear at least 6 times (need enough occurrences for statistical significance)
   const freq = new Map();
-  for (const w of words) {
+  const positions = new Map(); // word -> [pos1, pos2, ...]
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
     freq.set(w, (freq.get(w) || 0) + 1);
+    if (!positions.has(w)) positions.set(w, []);
+    positions.get(w).push(i);
   }
 
-  const sorted = [...freq.entries()].sort((a, b) => b[1] - a[1]);
-  const topN = Math.ceil(words.length * 0.1);
-  const topSum = sorted.slice(0, topN).reduce((s, [, c]) => s + c, 0);
-  const ratio = topSum / words.length;
+  const candidates = [...freq.entries()].filter(([, c]) => c >= 6).map(([w]) => w);
+  if (candidates.length < 3) return { signal: 0, evidence: "too few repeated words for burstiness" };
 
-  const signal = Math.min(1, Math.max(0, (ratio - 0.3) / 0.4));
+  // Compute burstiness: B = max_local_density / avg_density
+  // Where local density is measured in a sliding window of 10% of text length
+  const windowSize = Math.max(30, Math.floor(words.length * 0.1));
+  let totalBurstiness = 0;
+
+  for (const word of candidates) {
+    const pos = positions.get(word);
+    const avgDensity = pos.length / words.length;
+
+    // Max local density in any window
+    let maxLocal = 0;
+    for (let start = 0; start <= words.length - windowSize; start += Math.floor(windowSize / 2)) {
+      let count = 0;
+      for (const p of pos) {
+        if (p >= start && p < start + windowSize) count++;
+      }
+      const localDensity = count / windowSize;
+      if (localDensity > maxLocal) maxLocal = localDensity;
+    }
+
+    if (avgDensity > 0 && maxLocal > 0) {
+      totalBurstiness += maxLocal / avgDensity;
+    }
+  }
+
+  const avgBurstiness = totalBurstiness / candidates.length;
+
+  // B < 1.5 is AI-like (uniform). B > 3 is human-like (bursty).
+  // Map B in [1.0, 3.0] to signal in [1.0, 0.0]
+  const signal = avgBurstiness <= 1.2 ? 1.0 : avgBurstiness >= 3.0 ? 0.0 : Math.max(0, (3.0 - avgBurstiness) / 1.8);
+
   return {
-    signal,
-    evidence: `top-10%-words ratio=${(ratio * 100).toFixed(1)}% (threshold: 50%)`,
+    signal: Math.round(signal * 100) / 100,
+    evidence: `Burstiness=${avgBurstiness.toFixed(2)} (${candidates.length} words analyzed, window=${windowSize})`,
   };
 }
 
-// SG103: Zipf distribution deviation (KS-like statistic)
+// SG103: TRUE Zipf distribution deviation (KS-like statistic)
+// Zipf's law: word frequency ∝ 1/rank. Expected CDF at rank k = H_k / H_N
+// where H_k is the k-th harmonic number and N = unique word count.
+// AI-generated text tends to deviate from this more than human text.
 function zipfDeviation(text) {
   if (!text || text.length < 100) return { signal: 0, evidence: "insufficient text" };
 
@@ -76,21 +114,31 @@ function zipfDeviation(text) {
 
   const sorted = [...freq.values()].sort((a, b) => b - a);
   const total = words.length;
+  const N = sorted.length;
+
+  // Precompute harmonic numbers: H_k = sum_{i=1..k} 1/i
+  const harmonic = [0];
+  for (let i = 1; i <= N; i++) {
+    harmonic[i] = harmonic[i - 1] + 1 / i;
+  }
+  const HN = harmonic[N];
 
   let maxDev = 0;
   let obsCum = 0;
 
-  for (let i = 0; i < sorted.length; i++) {
+  for (let i = 0; i < N; i++) {
     obsCum += sorted[i] / total;
-    const expCum = (i + 1) / sorted.length;
+    // Expected cumulative for Zipf: H_{i+1} / H_N
+    const expCum = harmonic[i + 1] / HN;
     const dev = Math.abs(obsCum - expCum);
     if (dev > maxDev) maxDev = dev;
   }
 
-  const signal = Math.min(1, Math.max(0, (maxDev - 0.2) / 0.3));
+  // KS > 0.25 suggests significant deviation from Zipf
+  const signal = Math.min(1, Math.max(0, (maxDev - 0.15) / 0.25));
   return {
-    signal,
-    evidence: `KS deviation=${maxDev.toFixed(3)} (threshold: 0.4)`,
+    signal: Math.round(signal * 100) / 100,
+    evidence: `Zipf KS deviation=${maxDev.toFixed(3)} (N=${N} unique words)`,
   };
 }
 

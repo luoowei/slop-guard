@@ -22,11 +22,17 @@
 // ---------------------------------------------------------------------------
 
 const BUZZWORDS = [
+  // English AI slop keywords
   "robust", "seamless", "scalable", "cutting-edge", "best-in-class",
   "game-changer", "revolutionary", "innovative", "synergistic", "next-gen",
   "enterprise-grade", "world-class", "state-of-the-art", "mission-critical",
   "best practice", "future-proof", "industry-leading", "leveraging",
-  "streamlined", "optimized for", "fully comprehensive"
+  "streamlined", "optimized for", "fully comprehensive",
+  // Chinese AI slop keywords (common in AI-generated Chinese technical text)
+  "强大的", "无缝的", "高效的", "可扩展的", "优雅的",
+  "业界领先", "最佳实践", "完美解决", "全面覆盖", "极致体验",
+  "一键部署", "开箱即用", "灵活配置", "智能优化", "高性能",
+  "企业级", "生产就绪", "端到端", "全方位", "毫秒级响应",
 ];
 
 /**
