@@ -164,22 +164,25 @@ function ruleSG003(diffText) {
 
 /**
  * SG004: Empty function or class bodies in production code (not test files).
+ *
+ * Uses GLOBAL brace-depth tracking across the entire diff, not a local
+ * 4-line window. This correctly handles functions whose bodies span multiple
+ * diff hunks separated by @@ markers.
  */
 function ruleSG004(diffText) {
   const findings = [];
+
+  // --- Pass 1: collect function headers and their start lines ---
+  // Two modes: single-line arrow detection (immediate) and
+  // multi-line brace tracking (deferred).
   const lines = diffText.split("\n");
-  // Track context: look for added function/class definitions followed by empty body
+
+  // Immediate detection: empty arrow functions on a single line
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line.startsWith("+") || line.startsWith("+++")) continue;
     const content = line.slice(1).trim();
-
-    // Match function/class header
-    const isFuncHeader = /^(?:async\s+)?(?:function\s+\w+|[\w$]+\s*\([^)]*\)\s*\{)/.test(content);
-    const isClassHeader = /^class\s+\w+/.test(content);
-    const isArrowEmpty = /^(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)\s*=>\s*\{\s*\}/.test(content);
-
-    if (isArrowEmpty) {
+    if (/^(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)\s*=>\s*\{\s*\}/.test(content)) {
       findings.push({
         ruleId: "SG004",
         severity: "medium",
@@ -189,34 +192,113 @@ function ruleSG004(diffText) {
         message: "Empty arrow function body in added code.",
         weight: 10
       });
+    }
+  }
+
+  // --- Pass 2: global brace-depth tracking for multi-line functions ---
+  // State: { funcName: "validateInput", headerLine: 42, braceDepth: 0, bodyLines: [], inFunc: false }
+  let pending = null; // null or { funcName, isClass, headerLine, braceDepth, meaningfulBody: bool }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    // Skip hunk headers and non-added lines
+    if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++")) continue;
+    if (!line.startsWith("+")) continue;
+
+    const content = line.slice(1).trim();
+
+    // If not tracking a function, look for a new function/class header
+    if (!pending) {
+      const isFuncHeader = /^(?:async\s+)?(?:function\s+\w+|[\w$]+\s*\([^)]*\)\s*\{)/.test(content);
+      const isClassHeader = /^class\s+\w+/.test(content);
+
+      if (isFuncHeader || isClassHeader) {
+        const funcMatch = content.match(/(?:function\s+(\w+)|(?:const|let|var)\s+(\w+)\s*=|class\s+(\w+))/);
+        const name = funcMatch ? (funcMatch[1] || funcMatch[2] || funcMatch[3] || "anonymous") : "anonymous";
+        pending = {
+          funcName: name,
+          isClass: isClassHeader,
+          headerLine: i + 1,
+          braceDepth: 0,
+          meaningfulBody: false,
+        };
+        // Count opening brace on the header line itself
+        pending.braceDepth += (content.match(/\{/g) || []).length;
+        pending.braceDepth -= (content.match(/\}/g) || []).length;
+
+        // If the header line already has meaningful code after the brace,
+        // or the brace depth already returned to zero, mark as non-empty
+        if (pending.braceDepth <= 0) {
+          // Single-line body: e.g. "function f() { return 1; }"
+          const bodyPart = content.substring(content.lastIndexOf("{") + 1, content.lastIndexOf("}")).trim();
+          if (bodyPart.length > 0 && !/^(pass|return\s*null\s*;?\s*)$/i.test(bodyPart)) {
+            pending = null; // has real body, no longer pending
+          } else {
+            // Brace closed on same line with no real body = empty
+            if (pending.braceDepth === 0) {
+              findings.push({
+                ruleId: "SG004",
+                severity: "medium",
+                file: "diff",
+                line: i + 1,
+                evidence: content,
+                message: `Empty ${pending.isClass ? "class" : "function"} body in added code.`,
+                weight: 10
+              });
+              pending = null;
+            }
+          }
+        }
+        continue;
+      }
       continue;
     }
 
-    if (isFuncHeader || isClassHeader) {
-      // Check if the next few added lines contain only closing brace / empty body
-      let bodyLines = [];
-      for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) {
-        if (lines[j].startsWith("+") && !lines[j].startsWith("+++")) {
-          bodyLines.push(lines[j].slice(1).trim());
-        }
-        if (lines[j].startsWith("+") && lines[j].slice(1).trim() === "}") {
-          // Empty body: header then immediate close brace
-          if (bodyLines.length <= 1 || bodyLines.every(b => b === "" || b === "}" || b === "{")) {
-            findings.push({
-              ruleId: "SG004",
-              severity: "medium",
-              file: "diff",
-              line: i + 1,
-              evidence: content,
-              message: `Empty ${isClassHeader ? "class" : "function"} body in added code.`,
-              weight: 10
-            });
-          }
-          break;
-        }
+    // We ARE tracking a function — update brace depth from added lines
+    // Note: we also track non-+ lines for the brace count, but only count
+    // body content from + lines
+    pending.braceDepth += (content.match(/\{/g) || []).length;
+    pending.braceDepth -= (content.match(/\}/g) || []).length;
+
+    // Check if this line contains meaningful code (not just braces, whitespace, comments)
+    const strippedContent = content.replace(/^\s*\/\/.*$/, "").replace(/^\s*\/\*.*\*\/\s*$/, "").trim();
+    if (strippedContent.length > 0 && !/^[{};]$/.test(strippedContent)) {
+      if (!/^\s*(?:pass|return\s+null\s*;?\s*|throw\s+new\s+NotImplementedError)\s*$/i.test(content)) {
+        pending.meaningfulBody = true;
       }
     }
+
+    // Brace depth returned to zero = function ended
+    if (pending.braceDepth <= 0) {
+      if (!pending.meaningfulBody) {
+        findings.push({
+          ruleId: "SG004",
+          severity: "medium",
+          file: "diff",
+          line: pending.headerLine,
+          evidence: `function ${pending.funcName}()` + (i + 1 > pending.headerLine ? ` — body ends at line ${i + 1}` : ""),
+          message: `Empty ${pending.isClass ? "class" : "function"} body: "${pending.funcName}" has no meaningful code. Likely a stub.`,
+          weight: 10
+        });
+      }
+      pending = null;
+    }
   }
+
+  // Edge case: function never closed (malformed diff — flag it)
+  if (pending && !pending.meaningfulBody) {
+    findings.push({
+      ruleId: "SG004",
+      severity: "medium",
+      file: "diff",
+      line: pending.headerLine,
+      evidence: `function ${pending.funcName}()` + " -- unclosed",
+      message: `Empty ${pending.isClass ? "class" : "function"} body: "${pending.funcName}" appears to have no meaningful code (brace never closed in diff).`,
+      weight: 5 // Reduced weight for unclosed — could be a partial diff
+    });
+  }
+
   return findings;
 }
 

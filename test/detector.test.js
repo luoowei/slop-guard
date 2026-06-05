@@ -132,6 +132,61 @@ describe("SG004 - Empty function/class bodies", () => {
     assert.ok(sg004.length > 0, "should flag empty arrow function");
   });
 
+  it("detects empty function with multi-line body", () => {
+    const findings = detect({
+      description: "Add handler",
+      diffText: "+function handler() {\n+}\n"
+    });
+    const sg004 = findings.filter(f => f.ruleId === "SG004");
+    assert.ok(sg004.length > 0, "should flag empty multi-line function body");
+    assert.ok(sg004[0].message.includes("Empty"), "message should indicate empty body");
+  });
+
+  it("detects function with only pass/placeholder body", () => {
+    const findings = detect({
+      description: "Add stub",
+      diffText: "+function stub() {\n+  pass\n+}\n"
+    });
+    const sg004 = findings.filter(f => f.ruleId === "SG004");
+    assert.ok(sg004.length > 0, "should flag stub function with only pass");
+  });
+
+  it("does NOT flag function with meaningful body", () => {
+    const findings = detect({
+      description: "Add real function",
+      diffText: "+function real() {\n+  const x = 1;\n+  return x + 2;\n+}\n"
+    });
+    const sg004 = findings.filter(f => f.ruleId === "SG004");
+    assert.equal(sg004.length, 0, "should not flag functions with real logic");
+  });
+
+  it("correctly tracks brace depth across diff hunks", () => {
+    // Simulate a function body split across two diff hunks (separated by @@ marker)
+    const diff = [
+      "+function crossHunk() {",
+      "+  const a = 1;",
+      "@@ -50,6 +60,8 @@ other context",
+      "+  return a + 2;",
+      "+}",
+    ].join("\n");
+    const findings = detect({ description: "Cross-hunk function", diffText: diff });
+    const sg004 = findings.filter(f => f.ruleId === "SG004");
+    assert.equal(sg004.length, 0,
+      "cross-hunk function with real body should NOT be flagged as empty");
+  });
+
+  it("flags empty function even when split across diff hunks", () => {
+    const diff = [
+      "+function emptyCrossHunk() {",
+      "@@ -50,3 +60,3 @@ other context",
+      "+}",
+    ].join("\n");
+    const findings = detect({ description: "Empty cross-hunk function", diffText: diff });
+    const sg004 = findings.filter(f => f.ruleId === "SG004");
+    assert.ok(sg004.length > 0,
+      "empty function split across hunks should still be flagged");
+  });
+
   it("does not flag filled arrow functions", () => {
     const findings = detect({
       description: "Add callback",
